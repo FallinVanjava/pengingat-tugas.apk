@@ -1,0 +1,8 @@
+# Template konfigurasi signing release.
+# Salin ke android/key.properties dan isi dengan nilai keystore Anda.
+# Jangan commit file key.properties asli ke git (sudah di .gitignore).
+
+storeFile=/path/to/your/release-keystore.jks
+storePassword=your-store-password
+keyAlias=your-key-alias
+keyPassword=your-key-password

@@ -171,7 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Halo, ${username[0].toUpperCase()}${username.substring(1)}',
+                        'Halo, ${username.isNotEmpty ? username[0].toUpperCase() + username.substring(1) : 'Pengguna'}',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),

@@ -22,17 +22,14 @@ void main() {
     });
 
     test('UserModel creation and hashing', () {
-      final hash1 = DatabaseService.hashPassword('rahasia123');
-      final hash2 = DatabaseService.hashPassword('rahasia123');
-      final hash3 = DatabaseService.hashPassword('berbeda');
-
-      expect(hash1, hash2);
-      expect(hash1, isNot(equals(hash3)));
+      final hash = DatabaseService.hashPassword('rahasia123');
+      expect(DatabaseService.verifyPassword('rahasia123', hash), isTrue);
+      expect(DatabaseService.verifyPassword('berbeda', hash), isFalse);
 
       final user = UserModel(
         id: 'u1',
         username: 'fadhil',
-        passwordHash: hash1,
+        passwordHash: hash,
         tanggalDibuat: DateTime(2026, 1, 1),
         biometrikAktif: true,
       );

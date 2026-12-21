@@ -42,17 +42,21 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _tampilkanAlarmDialog(String taskId) {
     if (!mounted) return;
-    
+
     final provider = context.read<TaskProvider>();
     // Cari tugas di DB local
-    final task = provider.tasks.firstWhere(
-      (t) => t.id == taskId,
-      orElse: () => TaskModel(
-        id: taskId,
-        judul: 'Pengingat Tugas',
-        tanggalDibuat: DateTime.now(),
-      ),
-    );
+    final matches = provider.tasks.where((t) => t.id == taskId);
+    final task = matches.isEmpty ? null : matches.first;
+
+    if (task == null) {
+      // Task tidak valid/stale: jangan buat dummy task atau menyimpan ke DB.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pengingat tugas tidak ditemukan'),
+        ),
+      );
+      return;
+    }
 
     showDialog(
       context: context,
@@ -60,7 +64,6 @@ class _HomeScreenState extends State<HomeScreen>
       builder: (ctx) => AlarmDialog(
         task: task,
         onMatikan: () {
-          // Tandai tugas sebagai selesai jika diinginkan, atau cukup matikan alarmnya
           provider.toggleSelesai(task);
         },
       ),
@@ -69,6 +72,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    // Lepas callback agar tidak memanggil context yang sudah dispose
+    if (AlarmService.onAlarmTriggered != null) {
+      AlarmService.onAlarmTriggered = null;
+    }
     _tabController.dispose();
     super.dispose();
   }
@@ -166,9 +173,11 @@ class _HomeContent extends StatelessWidget {
           ),
         ],
       ),
-      body: provider.tasks.isEmpty
-          ? _EmptyState()
-          : RefreshIndicator(
+      body: provider.tasks.isEmpty && provider.lastError != null
+          ? _ErrorState()
+          : provider.tasks.isEmpty
+              ? _EmptyState()
+              : RefreshIndicator(
               onRefresh: () async {
                 provider.muatTasks();
               },
@@ -325,6 +334,44 @@ class _StatsBadge extends StatelessWidget {
         style: theme.textTheme.labelMedium?.copyWith(
           color: colorScheme.onPrimaryContainer,
           fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final provider = context.watch<TaskProvider>();
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              size: 72,
+              color: theme.colorScheme.error,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              provider.lastError ?? 'Gagal memuat tugas',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () => provider.muatTasks(),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
         ),
       ),
     );

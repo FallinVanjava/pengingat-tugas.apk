@@ -29,8 +29,16 @@ class AuthProvider extends ChangeNotifier {
       if (savedId != null) {
         final user = DatabaseService.ambilUserById(savedId);
         if (user != null) {
-          _currentUser = user;
-          await DatabaseService.initUserSession(user.id);
+          // Jika biometrik aktif dan perangkat mendukungnya, jangan auto-login;
+          // biarkan LoginScreen memicu autentikasi biometrik agar sesi aman.
+          final requireBiometric =
+              user.biometrikAktif && await isBiometrikHardwareAvailable;
+          if (!requireBiometric) {
+            _currentUser = user;
+            await DatabaseService.initUserSession(user.id);
+          }
+          // Jika requireBiometric == true: biarkan null agar LoginScreen muncul
+          // dan memicu login biometrik otomatis.
         } else {
           await prefs.remove(_sessionKey);
         }
@@ -44,7 +52,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> login(String username, String password) async {
-    final user = DatabaseService.verifikasiUser(username, password);
+    final user = await DatabaseService.verifikasiUser(username, password);
     if (user == null) {
       throw Exception('Username atau password salah');
     }
@@ -64,8 +72,8 @@ class AuthProvider extends ChangeNotifier {
     if (username.trim().length < 3) {
       throw Exception('Username minimal 3 karakter');
     }
-    if (password.length < 4) {
-      throw Exception('Password minimal 4 karakter');
+    if (password.length < 8) {
+      throw Exception('Password minimal 8 karakter');
     }
 
     final user = await DatabaseService.daftarUser(username, password);
@@ -146,10 +154,16 @@ class AuthProvider extends ChangeNotifier {
       );
 
       if (didAuthenticate) {
-        // Cari user yang bersangkutan
-        final user = DatabaseService.usersBox.values.firstWhere(
-          (u) => u.username == savedUsername,
-        );
+        // Cari user yang bersangkutan (aman jika user sudah dihapus)
+        final matches = DatabaseService.usersBox.values
+            .where((u) => u.username == savedUsername);
+        final user = matches.isEmpty ? null : matches.first;
+        if (user == null) {
+          // User tidak ditemukan — hapus sesi biometrik yang stale
+          await prefs.remove(_sessionKey);
+          await prefs.remove(_biometrikUsernameKey);
+          return false;
+        }
         _currentUser = user;
         await DatabaseService.initUserSession(user.id);
         await prefs.setString(_sessionKey, user.id);

@@ -102,8 +102,11 @@ class TaskProvider extends ChangeNotifier {
         final bTime = b.waktuAlarm ?? b.tanggalDibuat;
         return aTime.compareTo(bTime);
       });
+      _lastError = null;
     } catch (_) {
-      _tasks = [];
+      // Jangan kosongkan data diam-diam — pertahankan daftar lama dan catat error
+      // agar UI bisa menampilkan pesan atau tombol coba lagi.
+      _lastError = 'Gagal memuat tugas dari database.';
     }
     notifyListeners();
   }
@@ -117,6 +120,7 @@ class TaskProvider extends ChangeNotifier {
     String pengulangan = 'Sekali',
     String? suaraCustomPath,
     String? suaraCustomNama,
+    bool alarmAktif = true,
   }) async {
     final id = _uuid.v4();
     final notifId = await _buatNotificationId();
@@ -130,7 +134,7 @@ class TaskProvider extends ChangeNotifier {
       waktuAlarm: waktuAlarm,
       pengulangan: pengulangan,
       tanggalDibuat: DateTime.now(),
-      alarmAktif: waktuAlarm != null,
+      alarmAktif: waktuAlarm != null && alarmAktif,
       notificationId: notifId,
       suaraCustomPath: suaraCustomPath,
       suaraCustomNama: suaraCustomNama,
@@ -144,13 +148,13 @@ class TaskProvider extends ChangeNotifier {
     muatTasks();
 
     // 3. Jadwalkan alarm secara terpisah dengan penanganan error sendiri
-    if (task.waktuAlarm != null) {
+    if (task.waktuAlarm != null && task.alarmAktif) {
       try {
         await AlarmService.jadwalkanAlarm(task);
+        // Jika service mematikan alarm (mis. waktu sekali sudah lewat), sinkronkan UI
+        if (!task.alarmAktif) muatTasks();
       } catch (e) {
         debugPrint('Gagal menjadwalkan alarm: $e');
-        // Pesan user-friendly: detail teknis tetap dicatat di log (debugPrint),
-        // jangan ditampilkan mentah-mentah ke pengguna.
         _lastError = 'Alarm belum bisa dijadwalkan. Cek izin "Alarm & pengingat" '
             'dan notifikasi di pengaturan, lalu matikan-on-kan alarm tugas ini.';
         notifyListeners();
@@ -166,6 +170,7 @@ class TaskProvider extends ChangeNotifier {
     if (task.waktuAlarm != null && task.alarmAktif) {
       try {
         await AlarmService.jadwalkanAlarm(task);
+        if (!task.alarmAktif) muatTasks();
       } catch (e) {
         debugPrint('Gagal menjadwalkan alarm: $e');
         _lastError = 'Alarm belum bisa dijadwalkan. Cek izin "Alarm & pengingat" '
@@ -205,7 +210,17 @@ class TaskProvider extends ChangeNotifier {
     if (task.selesai) {
       await AlarmService.batalkanAlarm(task.notificationId);
     } else if (task.waktuAlarm != null && task.alarmAktif) {
-      await AlarmService.jadwalkanAlarm(task);
+      try {
+        await AlarmService.jadwalkanAlarm(task);
+      } catch (e) {
+        // Rollback ke selesai agar state UI konsisten jika alarm gagal dijadwalkan
+        task.selesai = true;
+        debugPrint('Gagal menjadwalkan alarm saat toggle selesai: $e');
+        _lastError = 'Alarm tidak bisa diaktifkan. Cek izin notifikasi di pengaturan.';
+        await DatabaseService.updateTask(task);
+        notifyListeners();
+        return;
+      }
     }
     await DatabaseService.updateTask(task);
     muatTasks();
@@ -214,7 +229,15 @@ class TaskProvider extends ChangeNotifier {
   Future<void> toggleAlarm(TaskModel task) async {
     task.alarmAktif = !task.alarmAktif;
     if (task.alarmAktif && task.waktuAlarm != null) {
-      await AlarmService.jadwalkanAlarm(task);
+      try {
+        await AlarmService.jadwalkanAlarm(task);
+      } catch (e) {
+        task.alarmAktif = false; // Kembalikan ke nonaktif agar state konsisten
+        debugPrint('Gagal menjadwalkan alarm saat toggle alarm: $e');
+        _lastError = 'Alarm tidak bisa diaktifkan. Cek izin notifikasi di pengaturan.';
+        notifyListeners();
+        return;
+      }
     } else {
       await AlarmService.batalkanAlarm(task.notificationId);
     }

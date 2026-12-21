@@ -74,12 +74,22 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
   Future<void> _pilihWaktu() async {
     final now = DateTime.now();
+    final firstDate = now.subtract(const Duration(days: 1));
+    final lastDate = now.add(const Duration(days: 365 * 5));
+
+    // Clamp initialDate agar tidak di luar rentang DatePicker (mencegah crash saat edit tugas lama)
+    DateTime? clampedInitial;
+    if (_waktuAlarm != null) {
+      clampedInitial = _waktuAlarm!.isBefore(firstDate)
+          ? firstDate
+          : (_waktuAlarm!.isAfter(lastDate) ? lastDate : _waktuAlarm!);
+    }
 
     final date = await showDatePicker(
       context: context,
-      initialDate: _waktuAlarm ?? now,
-      firstDate: now.subtract(const Duration(days: 1)),
-      lastDate: now.add(const Duration(days: 365 * 5)),
+      initialDate: clampedInitial ?? now,
+      firstDate: firstDate,
+      lastDate: lastDate,
       locale: const Locale('id', 'ID'),
     );
 
@@ -87,7 +97,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(_waktuAlarm ?? now),
+      initialTime: TimeOfDay.fromDateTime(clampedInitial ?? now),
     );
 
     if (time == null || !mounted) return;
@@ -291,6 +301,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           pengulangan: _pengulangan,
           suaraCustomPath: _suaraCustomPath,
           suaraCustomNama: _suaraCustomNama,
+          alarmAktif: _alarmAktif,
         );
       }
 

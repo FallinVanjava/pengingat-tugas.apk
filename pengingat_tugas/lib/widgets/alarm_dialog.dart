@@ -27,6 +27,13 @@ class _AlarmDialogState extends State<AlarmDialog> {
   }
 
   @override
+  void dispose() {
+    // Safety net: pastikan suara berhenti jika dialog ditutup lewat jalur tak terduga
+    AlarmService.hentikanSuaraAlarm();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 

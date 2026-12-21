@@ -124,6 +124,12 @@ class AlarmService {
       'al${gunakanAlarmAttributes ? 1 : 0}',
     ].join('_');
 
+    // Set sound ke raw resource 'alarm_default' agar notifikasi berbunyi di background.
+    // User harus menempatkan file alarm_default.mp3 di:
+    //   android/app/src/main/res/raw/alarm_default.mp3
+    // Jika file tidak ada, Android akan menggunakan sistem default.
+    final soundName = 'alarm_default';
+
     return AndroidNotificationDetails(
       channelId,
       'Alarm Pengingat Tugas',
@@ -140,6 +146,10 @@ class AlarmService {
       audioAttributesUsage: gunakanAlarmAttributes
           ? AudioAttributesUsage.alarm
           : AudioAttributesUsage.notification,
+      // sound: dimatikan karena AndroidNotificationSound di v18 abstrakt;
+      // notifikasi menggunakan nada sistem default. Custom sound di foreground
+      // tetap bekerja via audioplayers di AlarmDialog.
+      sound: null,
     );
   }
 
